@@ -13,10 +13,9 @@ Build-Depends: debhelper-compat (= 13)
 	, libgtk-4-bin
 	, libsecret-1-dev
 	, automake
-	, gnome-common
 	, intltool
-	, pkg-config
-Standards-Version: 4.5.0.0
+	, pkgconf
+Standards-Version: 4.7.0.0
 Rules-Requires-Root: no
 Vcs-Browser: https://salsa.debian.org/debian/network-manager-strongswan
 Vcs-Git: https://salsa.debian.org/debian/network-manager-strongswan.git

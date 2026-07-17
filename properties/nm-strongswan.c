@@ -1,7 +1,6 @@
 /*
  * Copyright (C) 2013-2020 Tobias Brunner
  * Copyright (C) 2008 Martin Willi
- * HSR Hochschule fuer Technik Rapperswil
  * Copyright (C) 2015 Lubomir Rintel
  * Copyright (C) 2005 David Zeuthen
  * Copyright (C) 2005-2008 Dan Williams
@@ -545,6 +544,18 @@ init_plugin_ui (StrongswanPluginUiWidget *self, NMConnection *connection, GError
 	}
 	g_signal_connect (G_OBJECT (widget), "changed", G_CALLBACK (settings_changed_cb), self);
 
+	widget = GTK_WIDGET (gtk_builder_get_object (priv->builder, "local-ts-entry"));
+	value = nm_setting_vpn_get_data_item (settings, "local-ts");
+	if (value)
+		gtk_editable_set_text (GTK_EDITABLE (widget), value);
+	g_signal_connect (G_OBJECT (widget), "changed", G_CALLBACK (settings_changed_cb), self);
+
+	widget = GTK_WIDGET (gtk_builder_get_object (priv->builder, "remote-ts-entry"));
+	value = nm_setting_vpn_get_data_item (settings, "remote-ts");
+	if (value)
+		gtk_editable_set_text (GTK_EDITABLE (widget), value);
+	g_signal_connect (G_OBJECT (widget), "changed", G_CALLBACK (settings_changed_cb), self);
+
 	return TRUE;
 }
 
@@ -740,6 +751,9 @@ update_connection (NMVpnEditor *iface,
 		nm_setting_vpn_add_data_item (settings, "esp", str);
 		g_free (str);
 	}
+
+	save_entry (settings, priv->builder, "local-ts-entry", "local-ts");
+	save_entry (settings, priv->builder, "remote-ts-entry", "remote-ts");
 
 	nm_connection_add_setting (connection, NM_SETTING (settings));
 	return TRUE;

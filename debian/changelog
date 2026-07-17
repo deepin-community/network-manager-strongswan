@@ -1,3 +1,23 @@
+network-manager-strongswan (1.6.2-1) unstable; urgency=medium
+
+  * new upstream version 1.6.2
+
+ -- Harald Dunkel <harri@afaics.de>  Sat, 15 Mar 2025 11:46:33 +0100
+
+network-manager-strongswan (1.6.1-2) unstable; urgency=medium
+
+  * replace pkg-config by pkgconf
+  * replace intltool by gettext
+  * drop gnome-common
+
+ -- Harald Dunkel <harri@afaics.de>  Wed, 25 Dec 2024 11:35:10 +0100
+
+network-manager-strongswan (1.6.1-1) unstable; urgency=medium
+
+  * new upstream version 1.6.1
+
+ -- Harald Dunkel <harri@afaics.de>  Wed, 04 Dec 2024 17:45:15 +0100
+
 network-manager-strongswan (1.6.0-3) unstable; urgency=medium
 
   * remove deprecated /etc/NetworkManager/VPN/nm-strongswan-service.name
