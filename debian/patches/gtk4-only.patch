@@ -1,0 +1,269 @@
+Description: Build the NetworkManager strongSwan frontend with GTK 4 only
+ Remove the GTK 3 editor and compile the authentication dialog against the GTK 4
+ libnma API. The GTK 3 editor host is rejected explicitly because it cannot load
+ a GTK 4 editor widget.
+Author: lichenggang <lichenggang@uniontech.com>
+Forwarded: not-needed, GTK 4-only packaging policy for Deepin
+Last-Update: 2026-12-01
+
+Index: b/auth-dialog/Makefile.am
+===================================================================
+--- a/auth-dialog/Makefile.am
++++ b/auth-dialog/Makefile.am
+@@ -1,10 +1,10 @@
+ nm_libexec_PROGRAMS = nm-strongswan-auth-dialog
+ 
+ nm_strongswan_auth_dialog_CPPFLAGS = \
+-	$(GTK_CFLAGS) \
++	$(GTK4_CFLAGS) \
+ 	$(LIBSECRET_CFLAGS) \
+ 	$(LIBNM_CFLAGS) \
+-	$(LIBNMA_CFLAGS) \
++	$(LIBNMA_GTK4_CFLAGS) \
+ 	-DG_DISABLE_DEPRECATED \
+ 	-DGNOME_DISABLE_DEPRECATED \
+ 	-DGNOMELOCALEDIR=\"$(datadir)/locale\" \
+@@ -14,7 +14,7 @@ nm_strongswan_auth_dialog_SOURCES =	\
+ 	main.c
+ 
+ nm_strongswan_auth_dialog_LDADD = \
+-	$(GTK_LIBS) \
++	$(GTK4_LIBS) \
+ 	$(LIBSECRET_LIBS) \
+ 	$(LIBNM_LIBS) \
+-	$(LIBNMA_LIBS)
++	$(LIBNMA_GTK4_LIBS)
+Index: b/auth-dialog/main.c
+===================================================================
+--- a/auth-dialog/main.c
++++ b/auth-dialog/main.c
+@@ -105,6 +105,27 @@ static void keyfile_print_stdout (GKeyFi
+ 	g_free (data);
+ }
+ 
++static void
++message_dialog_response_cb (GtkDialog *dialog G_GNUC_UNUSED,
++				    gint response_id G_GNUC_UNUSED,
++				    gpointer user_data)
++{
++	g_main_loop_quit (user_data);
++}
++
++static void
++run_message_dialog (GtkDialog *dialog)
++{
++	GMainLoop *loop = g_main_loop_new (NULL, FALSE);
++
++	g_signal_connect (dialog, "response", G_CALLBACK (message_dialog_response_cb), loop);
++	gtk_window_set_modal (GTK_WINDOW (dialog), TRUE);
++	gtk_window_present (GTK_WINDOW (dialog));
++	g_main_loop_run (loop);
++	g_main_loop_unref (loop);
++	gtk_window_destroy (GTK_WINDOW (dialog));
++}
++
+ static gboolean get_secrets(const char *type, const char *cert_source, const char *uuid, const char *name,
+ 							gboolean retry, gboolean allow_interaction, gboolean external_ui_mode,
+ 							const char *in_pw, char **out_pw, NMSettingSecretFlags flags)
+@@ -203,8 +224,7 @@ too_short_retry:
+ 			*out_pw = g_strdup (new_pw);
+ 		}
+ 	}
+-	gtk_widget_hide (GTK_WIDGET (dialog));
+-	gtk_widget_destroy (GTK_WIDGET (dialog));
++	gtk_window_destroy (GTK_WINDOW (dialog));
+ out:
+ 	g_free (prompt);
+ 	return TRUE;
+@@ -269,7 +289,7 @@ int main (int argc, char *argv[])
+ 	bind_textdomain_codeset(GETTEXT_PACKAGE, "UTF-8");
+ 	textdomain(GETTEXT_PACKAGE);
+ 
+-	gtk_init (&argc, &argv);
++	gtk_init ();
+ 
+ 	context = g_option_context_new ("- strongswan auth dialog");
+ 	g_option_context_add_main_entries (context, entries, GETTEXT_PACKAGE);
+@@ -344,8 +364,7 @@ int main (int argc, char *argv[])
+ 							  GTK_BUTTONS_OK,
+ 							  _("Configuration uses ssh-agent for authentication, "
+ 							  "but ssh-agent is not running!"));
+-				gtk_dialog_run (GTK_DIALOG (dialog));
+-				gtk_widget_destroy (dialog);
++				run_message_dialog (GTK_DIALOG (dialog));
+ 			}
+ 		}
+ 		else
+Index: b/configure.ac
+===================================================================
+--- a/configure.ac
++++ b/configure.ac
+@@ -45,7 +45,7 @@ GETTEXT_PACKAGE=NetworkManager-strongswa
+ AC_SUBST(GETTEXT_PACKAGE)
+ AC_DEFINE_UNQUOTED(GETTEXT_PACKAGE,"$GETTEXT_PACKAGE", [Gettext package])
+ 
+-PKG_CHECK_MODULES(GTK, gtk+-3.0 >= 3.0)
++PKG_CHECK_MODULES(GTK4, gtk4 >= 4.0)
+ PKG_CHECK_MODULES(LIBSECRET, libsecret-1)
+ 
+ AC_ARG_WITH(
+@@ -68,23 +68,10 @@ AC_ARG_ENABLE(
+ 	[nm-absolute-paths],
+ 	AS_HELP_STRING([--enable-nm-absolute-paths],[use absolute paths for NM plugins in the .name file])
+ )
+-AC_ARG_WITH(
+-	[gtk4],
+-	AS_HELP_STRING([--with-gtk4], [build NetworkManager-strongswan with libnma-gtk4 support]),
+-	[], [with_gtk4=no]
+-)
+-
+-AM_CONDITIONAL(WITH_GTK4, test "$with_gtk4" != no)
+-
+ PKG_CHECK_MODULES(LIBNM, libnm >= 1.1.0)
+ LIBNM_CFLAGS="$LIBNM_CFLAGS -DNM_VERSION_MIN_REQUIRED=NM_VERSION_1_2"
+ LIBNM_CFLAGS="$LIBNM_CFLAGS -DNM_VERSION_MAX_ALLOWED=NM_VERSION_1_2"
+-PKG_CHECK_MODULES(LIBNMA, libnma >= 1.1.0)
+-
+-if test x"$with_gtk4" != xno; then
+-	PKG_CHECK_MODULES(GTK4, gtk4 >= 4.0)
+-	PKG_CHECK_MODULES(LIBNMA_GTK4, libnma-gtk4 >= 1.8.33)
+-fi
++PKG_CHECK_MODULES(LIBNMA_GTK4, libnma-gtk4 >= 1.8.33)
+ 
+ if test -z "$nm_libexecdir"; then
+ 	nm_libexecdir=$($PKG_CONFIG --variable=exec_prefix libnm)/lib/NetworkManager
+Index: b/properties/Makefile.am
+===================================================================
+--- a/properties/Makefile.am
++++ b/properties/Makefile.am
+@@ -1,20 +1,11 @@
+ nm_plugin_LTLIBRARIES = \
+ 	libnm-vpn-plugin-strongswan.la \
+-	libnm-vpn-plugin-strongswan-editor.la
+-
+-if WITH_GTK4
+-nm_plugin_LTLIBRARIES += \
+ 	libnm-gtk4-vpn-plugin-strongswan-editor.la
+-endif
+ 
+ nm-strongswan-resources.h: nm-strongswan-dialog.gresource.xml
+ 	$(AM_V_GEN) $(GLIB_COMPILE_RESOURCES) $< --target=$@ --sourcedir=$(srcdir) \
+ 		--generate-header --internal
+ 
+-nm-strongswan-resources.c: nm-strongswan-dialog.gresource.xml $(shell $(GLIB_COMPILE_RESOURCES) --sourcedir=$(srcdir) --generate-dependencies $(srcdir)/nm-strongswan-dialog.gresource.xml)
+-	$(AM_V_GEN) $(GLIB_COMPILE_RESOURCES) $< --target=$@ --sourcedir=$(srcdir) \
+-		--generate-source --internal
+-
+ gtk4/nm-strongswan-resources.c: nm-strongswan-dialog.gresource.xml $(shell $(GLIB_COMPILE_RESOURCES) --sourcedir=$(srcdir) --generate-dependencies $(srcdir)/nm-strongswan-dialog.gresource.xml|sed "s,^$(srcdir)/,$(builddir)/gtk4/,")
+ 	@mkdir -p $(builddir)/gtk4
+ 	$(AM_V_GEN) $(GLIB_COMPILE_RESOURCES) $< --target=$@ \
+@@ -29,20 +20,13 @@ libnm_vpn_plugin_strongswan_la_SOURCES =
+ 	nm-strongswan-plugin.c \
+ 	nm-strongswan-plugin.h
+ 
+-nodist_libnm_vpn_plugin_strongswan_editor_la_SOURCES = \
+-	nm-strongswan-resources.c \
+-	nm-strongswan-resources.h
+-
+-libnm_vpn_plugin_strongswan_editor_la_SOURCES = \
+-	nm-strongswan.c \
+-	nm-strongswan.h
+-
+ nodist_libnm_gtk4_vpn_plugin_strongswan_editor_la_SOURCES = \
+ 	gtk4/nm-strongswan-resources.c \
+ 	nm-strongswan-resources.h
+ 
+ libnm_gtk4_vpn_plugin_strongswan_editor_la_SOURCES = \
+-	$(libnm_vpn_plugin_strongswan_editor_la_SOURCES)
++	nm-strongswan.c \
++	nm-strongswan.h
+ 
+ common_CFLAGS = \
+ 	-DG_DISABLE_DEPRECATED \
+@@ -52,12 +36,6 @@ libnm_vpn_plugin_strongswan_la_CFLAGS =
+ 	$(LIBNM_CFLAGS) \
+ 	$(common_CFLAGS)
+ 
+-libnm_vpn_plugin_strongswan_editor_la_CFLAGS = \
+-	$(GTK_CFLAGS) \
+-	$(LIBNM_CFLAGS) \
+-	$(LIBNMA_CFLAGS) \
+-	$(common_CFLAGS)
+-
+ libnm_gtk4_vpn_plugin_strongswan_editor_la_CFLAGS = \
+ 	$(GTK4_CFLAGS) \
+ 	$(LIBNM_CFLAGS) \
+@@ -68,11 +46,6 @@ libnm_vpn_plugin_strongswan_la_LIBADD =
+ 	$(LIBNM_LIBS) \
+ 	$(DL_LIBS)
+ 
+-libnm_vpn_plugin_strongswan_editor_la_LIBADD = \
+-	$(GTK_LIBS) \
+-	$(LIBNMA_LIBS) \
+-	$(LIBNM_LIBS)
+-
+ libnm_gtk4_vpn_plugin_strongswan_editor_la_LIBADD = \
+ 	$(GTK4_LIBS) \
+ 	$(LIBNMA_GTK4_LIBS) \
+@@ -81,23 +54,15 @@ libnm_gtk4_vpn_plugin_strongswan_editor_
+ libnm_vpn_plugin_strongswan_la_LDFLAGS = \
+ 	-avoid-version
+ 
+-libnm_vpn_plugin_strongswan_editor_la_LDFLAGS = \
+-	-avoid-version
+-
+ libnm_gtk4_vpn_plugin_strongswan_editor_la_LDFLAGS = \
+ 	-avoid-version
+ 
+ BUILT_SOURCES = \
+-	nm-strongswan-resources.c \
+-	nm-strongswan-resources.h
+-
+-if WITH_GTK4
+-BUILT_SOURCES += \
+-	gtk4/nm-strongswan-resources.c
+-endif
++	nm-strongswan-resources.h \
++	gtk4/nm-strongswan-resources.c \
++	gtk4/nm-strongswan-dialog.ui
+ 
+ CLEANFILES = \
+-	nm-strongswan-resources.c \
+ 	nm-strongswan-resources.h \
+ 	gtk4/nm-strongswan-resources.c \
+ 	gtk4/nm-strongswan-dialog.ui
+Index: b/properties/nm-strongswan-plugin.c
+===================================================================
+--- a/properties/nm-strongswan-plugin.c
++++ b/properties/nm-strongswan-plugin.c
+@@ -35,7 +35,6 @@
+ #define STRONGSWAN_PLUGIN_NAME    _("IPsec/IKEv2 (strongswan)")
+ #define STRONGSWAN_PLUGIN_DESC    _("IPsec with the IKEv2 key exchange protocol.")
+ #define STRONGSWAN_PLUGIN_SERVICE "org.freedesktop.NetworkManager.strongswan"
+-#define STRONGSWAN_EDITOR_GTK3    "libnm-vpn-plugin-strongswan-editor.so"
+ #define STRONGSWAN_EDITOR_GTK4    "libnm-gtk4-vpn-plugin-strongswan-editor.so"
+ #define STRONGSWAN_EDITOR_FACTORY "strongswan_editor_new"
+ 
+@@ -68,16 +67,13 @@ get_editor (NMVpnEditorPlugin *iface, NM
+ 	g_return_val_if_fail (NM_IS_CONNECTION (connection), NULL);
+ 	g_return_val_if_fail (!error || !*error, NULL);
+ 
+-	/* check for a GTK3-only symbol to decide which editor to load */
+-	if (dlsym(RTLD_DEFAULT, "gtk_container_add"))
+-	{
+-		file = STRONGSWAN_EDITOR_GTK3;
+-	}
+-	else
+-	{
+-
+-		file = STRONGSWAN_EDITOR_GTK4;
++	if (dlsym (RTLD_DEFAULT, "gtk_container_add")) {
++		g_set_error_literal (error, NM_VPN_PLUGIN_ERROR,
++					     NM_VPN_PLUGIN_ERROR_FAILED,
++					     _("A GTK 4 NetworkManager editor is required"));
++		return NULL;
+ 	}
++	file = STRONGSWAN_EDITOR_GTK4;
+ 
+ 	if (cache.factory)
+ 	{	/* we can't switch GTK versions */
